@@ -1,0 +1,15 @@
+langchain
+python-dotenv
+ipykernel
+langchain_community
+Pypdf
+langchain-text-splitters
+langchain-openai
+langchain_groq
+chromadb
+langchain-ollama
+faiss-cpu
+langchain_core
+grandalf
+streamlit
+youtube-transcript-api
