@@ -1,23 +1,29 @@
-from youtube_transcript_api import YouTubeTranscriptApi, TranscriptsDisabled 
+import os
+from youtube_transcript_api import YouTubeTranscriptApi, TranscriptsDisabled
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import PromptTemplate
 from langchain_core.runnables import RunnableParallel, RunnablePassthrough, RunnableLambda
 from langchain_core.output_parsers import StrOutputParser
+from langchain_groq import ChatGroq
 
-# -------------------------------------------------------
-# BUILD INDEX FUNCTION (Only runs when called)
-# -------------------------------------------------------
 def build_index(video_id):
 
-    # Step 1 — Fetch transcript
+    # Step 1 — Fetch transcript (NEW API FIX)
     try:
-        transcript_list = YouTubeTranscriptApi.get_transcript(video_id)
+        fetched_transcript = YouTubeTranscriptApi().fetch(video_id, languages=['en'])
+        transcript_list = fetched_transcript.to_raw_data()
         transcript = " ".join(chunk["text"] for chunk in transcript_list)
-    except TranscriptsDisabled:
-        raise Exception("Transcript is disabled for this video.")
+        print(transcript)
     
+    except TranscriptsDisabled:
+        raise Exception("Captions are disabled for this video.")
+    except NoTranscriptFound:
+        raise Exception("No transcript available for this video.")
+    except Exception as e:
+        raise Exception(f"Error fetching transcript: {e}")
+
     # Step 2 — Split into chunks
     splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
     chunks = splitter.create_documents([transcript])
@@ -30,21 +36,21 @@ def build_index(video_id):
     retriever = vector_store.as_retriever(search_type="similarity", search_kwargs={"k": 4})
 
     # Step 5 — Prompt + LLM
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.2)
+    os.environ["GROQ_API_KEY"]=os.getenv("GROQ_API_KEY")
+    llm = ChatGroq(model="llama-3.1-8b-instant")
 
     prompt = PromptTemplate(
         template="""
-          You are a helpful assistant.
-          Answer ONLY from the provided transcript context.
-          If the context is insufficient, just say you don't know.
+        You are a helpful assistant.
+        Answer ONLY using the transcript context below.
+        If the context does not contain the answer, say you don't know.
 
-          {context}
-          Question: {question}
+        {context}
+        Question: {question}
         """,
-        input_variables=['context', 'question']
+        input_variables=["context", "question"]
     )
 
-    # Step 6 — Build Runnable Chain
     def format_docs(retrieved_docs):
         return "\n\n".join(doc.page_content for doc in retrieved_docs)
 
@@ -55,8 +61,6 @@ def build_index(video_id):
 
     parser = StrOutputParser()
 
-    # Final chain
     main_chain = parallel_chain | prompt | llm | parser
 
-    # Return everything frontend needs
     return vector_store, retriever, main_chain

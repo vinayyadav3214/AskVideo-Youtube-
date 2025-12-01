@@ -9,11 +9,10 @@ st.title("🎥 YouTube Transcript RAG – Chat Interface")
 # Sidebar for API Key
 # -----------------------------
 st.sidebar.header("Configuration")
-api_key = st.sidebar.text_input("OpenAI API Key", type="password")
+api_key = st.sidebar.text_input("OpenAI API Key")
 
 if api_key:
-    os.environ["OPENAI_API_KEY"] = api_key
-
+    os.environ["OPENAI_API_KEY"]=api_key
 # -----------------------------
 # Session State
 # -----------------------------
@@ -38,7 +37,7 @@ def extract_video_id(url):
 if st.button("Build Index"):
     if not api_key:
         st.error("Please enter your OpenAI API key.")
-    elif not video_id:
+    if not video_id:
         st.error("Please enter a YouTube link or ID.")
     else:
         vid = extract_video_id(video_id)
